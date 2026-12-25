@@ -1,0 +1,91 @@
+{
+  "problem": "PC-013934",
+  "repo": "pc-13934-heisenberg-lowt-correlations",
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 6542,
+      "sha256": "a3fd94485c938477edfae9b97f00eabfd79e7ad3e95259cde1544fee362c9995"
+    },
+    {
+      "path": "check_output.txt",
+      "bytes": 2640,
+      "sha256": "3d27161b0dedfe87a3f62c4dccf6bf0dfcb4750df540029a085036e3d0632962"
+    },
+    {
+      "path": "log.md",
+      "bytes": 3641,
+      "sha256": "890dbdec9501f2a217d170a536230a39761733f9be5d00e31e1f005dd831f43d"
+    },
+    {
+      "path": "proof.md",
+      "bytes": 17347,
+      "sha256": "a8addce17c324b61791e3f25bf9f03e0235d224cb4dc0f67cc2d8e05a2bf9877"
+    },
+    {
+      "path": "summary.json",
+      "bytes": 19410,
+      "sha256": "e7cd0abe3aaa483cc815431c932eccdb791990da7fa7341c67b879de92776225"
+    },
+    {
+      "path": "verify.py",
+      "bytes": 31563,
+      "sha256": "b62c3cde335b8cce83f127de6e5d9ac833244e0b410576aa1f43b35fad2b0e02"
+    },
+    {
+      "path": "verify.sh",
+      "bytes": 103,
+      "sha256": "36f6d9771074264ea59e9423dca469ef514aa8e07848807dfd3457c43e52ce5d"
+    },
+    {
+      "path": "data/manifest.json",
+      "bytes": 4286,
+      "sha256": "53a31de13105008bff972bd151e994d631a0e36ce5dd1c38229bc06194c6941b"
+    },
+    {
+      "path": "data/results_0.json.gz",
+      "bytes": 1322798,
+      "sha256": "390f30576d4ba8d0a656850d94bbaf4b97ddde02e01e72800b5ff0e0df82bf1e"
+    },
+    {
+      "path": "data/results_1.json.gz",
+      "bytes": 1315776,
+      "sha256": "88c5a1d9cca51c5bae8fdcc40032aa87dc2242a0600661b8e67ce875261844b4"
+    },
+    {
+      "path": "data/results_2.json.gz",
+      "bytes": 1314934,
+      "sha256": "6c535f5e38c46a6ff3a49f76eda6ac2cc43ef1a3b1cac00ba22a3d1c6319fae9"
+    },
+    {
+      "path": "data/results_3.json.gz",
+      "bytes": 1315206,
+      "sha256": "8d9635abd5d980cfbb924fee24b33d05b8cd00ab7bb572912a2aa22974c46aa8"
+    },
+    {
+      "path": "data/results_4.json.gz",
+      "bytes": 1492488,
+      "sha256": "e0d3bfe362e3b489f8800eebf71ddd8d89f0c037f7730698e0dd398e323e653f"
+    },
+    {
+      "path": "data/results_5.json.gz",
+      "bytes": 1481182,
+      "sha256": "64575df0dd49ef322b5e337e09ca6162d3f4c7f134f9c9637f605e947aa5f666"
+    },
+    {
+      "path": "data/results_6.json.gz",
+      "bytes": 1479465,
+      "sha256": "c4d4ad231d094297b7b1eb71799becb329daea1add780687ccc45bae6dc15d63"
+    },
+    {
+      "path": "data/results_7.json.gz",
+      "bytes": 1478700,
+      "sha256": "ad6697945614534090555d56b7d2260a351dd236fe9ac4ad4225ba6055441962"
+    },
+    {
+      "path": "data/solve.cpp.gz",
+      "bytes": 1935,
+      "sha256": "28e99a0b3228ce2567b5a55362a8c8c1b82a45defbcdcee2a00d751b567de0e5"
+    }
+  ]
+}

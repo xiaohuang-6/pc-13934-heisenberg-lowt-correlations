@@ -1,0 +1,28 @@
+[PASS] 1. Manifest & solver integrity (9 files SHA-256 exact, 12 markers, tails <= 1.28e-19)
+[PASS] 2. Exact rational (Fraction) identities on L=4, 6 (Hermitian, SU(2), f-sum rule)
+[PASS] 3. Pure-stdlib ED (L=4,6; beta=2..8) & Chebyshev cross-check (max|dC|=2.05e-15, f-sum=9.44e-16)
+[PASS] 4. Full 8-shard archive audit (1,024 traces, 50,176 trace-time rows, KMS, bootstrap, wraparound)
+  shard 0: L=16 beta=2 n_eff=126.9 Wzz=0.07149+/-0.00177 unw_bias=+0.78% e=-0.34026+/-0.00157 KMS=1.497/1.679 min|Im/Re|bar=0.563 late_rev=0.05
+  shard 1: L=16 beta=4 n_eff=115.4 Wzz=0.03545+/-0.00242 unw_bias=+5.64% e=-0.41616+/-0.00144 KMS=2.852/2.819 min|Im/Re|bar=0.447 late_rev=0.32
+  shard 2: L=16 beta=6 n_eff=91.1 Wzz=0.01728+/-0.00184 unw_bias=+28.40% e=-0.43408+/-0.00111 KMS=5.093/4.733 min|Im/Re|bar=0.313 late_rev=0.98
+  shard 3: L=16 beta=8 n_eff=90.0 Wzz=0.01172+/-0.00123 unw_bias=+28.28% e=-0.44044+/-0.00079 KMS=7.802/7.947 min|Im/Re|bar=0.298 late_rev=1.69
+  shard 4: L=18 beta=2 n_eff=127.3 Wzz=0.07060+/-0.00139 unw_bias=+0.30% e=-0.34334+/-0.00119 KMS=1.609/1.679 min|Im/Re|bar=0.588 late_rev=0.04
+  shard 5: L=18 beta=4 n_eff=118.0 Wzz=0.03649+/-0.00244 unw_bias=+3.39% e=-0.41959+/-0.00123 KMS=2.356/2.819 min|Im/Re|bar=0.432 late_rev=0.24
+  shard 6: L=18 beta=6 n_eff=101.4 Wzz=0.02074+/-0.00191 unw_bias=+10.31% e=-0.43339+/-0.00106 KMS=3.971/4.733 min|Im/Re|bar=0.307 late_rev=0.60
+  shard 7: L=18 beta=8 n_eff=87.2 Wzz=0.01278+/-0.00136 unw_bias=+35.56% e=-0.43988+/-0.00067 KMS=6.996/7.947 min|Im/Re|bar=0.294 late_rev=1.32
+  L=16 vs L=18 max |z_Re| over r=0..5:
+    beta=2: t=0:1.67 t=5:1.38 t=6:0.87 t=8:8.03 t=10:11.49
+    beta=4: t=0:1.83 t=5:1.52 t=6:2.63 t=8:10.15 t=10:18.00
+    beta=6: t=0:0.47 t=5:2.82 t=6:4.23 t=8:16.66 t=10:32.82
+    beta=8: t=0:1.13 t=5:5.08 t=6:10.16 t=8:26.69 t=10:38.52
+[INFO] Running 8 fail-closed tamper tests...
+  [PASS] T1 flip Im C(j,t) (breaks KMS & summary) (rejected as expected)
+  [PASS] T2 perturb C(0,0) by +0.01 (breaks normalization) (rejected as expected)
+  [PASS] T3 perturb C(1,5) by +0.005 (breaks Wzz conservation) (rejected as expected)
+  [PASS] T4 zero log_weight in L=18,beta=8 (breaks canonical reweighting) (rejected as expected)
+  [PASS] T5 replace t=6 with t=0 in L=16,beta=8 (breaks wraparound check) (rejected as expected)
+  [PASS] T6 flip coupling J -> -1 in ED (breaks SU(2) energy & f-sum) (rejected as expected)
+  [PASS] T7 flip odd-site C(j,0) sign (breaks AF staggering) (rejected as expected)
+  [PASS] T8 perturb summary Wzz by 1e-4 (breaks summary match) (rejected as expected)
+[PASS] 5. All 8 fail-closed tamper tests passed
+ALL CHECKS PASSED: PC-013934
