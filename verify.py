@@ -11,7 +11,9 @@ Checks:
   5. Complete raw-trace audit across all 8 shards (1,024 traces, 50,176 trace-time rows):
      schema, finiteness, norm drift, conserved Wzz, C(0,0)=1/4, Im C(j,0)=0, canonical
      reweighting bias, Hann-windowed KMS detailed balance, deterministic bootstrap SEs,
-     L=16 vs L=18 wraparound divergence z-scores, and agreement with summary.json.
+     L=16 vs L=18 wraparound divergence z-scores (both max over r=0..5 and r=0 check at t=8,9),
+     parity-averaged k1=2*pi/L damped-cosine velocity/damping fits with bootstrap SEs,
+     and agreement with summary.json.
   6. Eight fail-closed tamper tests perturbing real physics observables and couplings.
 """
 
@@ -498,6 +500,147 @@ def hann_kms_ratio(Sk_pi, beta):
     return best_w, ratio, exp_bw, abs(ratio - exp_bw) / exp_bw
 
 
+def fit_damped_cos_lm(y, ts, g_init=None, w_init=None):
+    """Pure-stdlib Levenberg-Marquardt fit of y(t) ~ exp(-gamma * t) * cos(omega * t)."""
+    def sse(g, w):
+        return sum((yi - math.exp(-g * t) * math.cos(w * t)) ** 2 for t, yi in zip(ts, y))
+
+    if g_init is None or w_init is None:
+        best_err = 1e99
+        g = 0.05
+        w = 0.5
+        for gi in range(26):
+            g_try = gi * 0.01
+            for wi in range(1, 51):
+                w_try = wi * 0.03
+                err = sse(g_try, w_try)
+                if err < best_err:
+                    best_err = err
+                    g = g_try
+                    w = w_try
+    else:
+        g = g_init
+        w = w_init
+
+    lam = 1e-4
+    cur = sse(g, w)
+    for _ in range(30):
+        h00 = h01 = h11 = b0 = b1 = 0.0
+        for t, yi in zip(ts, y):
+            eg = math.exp(-g * t)
+            cw = math.cos(w * t)
+            sw = math.sin(w * t)
+            pred = eg * cw
+            r = yi - pred
+            jg = -t * pred
+            jw = -t * eg * sw
+            h00 += jg * jg
+            h01 += jg * jw
+            h11 += jw * jw
+            b0 += jg * r
+            b1 += jw * r
+        a00 = h00 + lam
+        a11 = h11 + lam
+        det = a00 * a11 - h01 * h01
+        if det <= 1e-30:
+            lam *= 10.0
+            continue
+        dg = (a11 * b0 - h01 * b1) / det
+        dw = (a00 * b1 - h01 * b0) / det
+        ng = max(0.0, g + dg)
+        nw = max(1e-6, w + dw)
+        err = sse(ng, nw)
+        if err < cur:
+            if abs(cur - err) < 1e-18 and abs(dg) + abs(dw) < 1e-12:
+                g, w, cur = ng, nw, err
+                break
+            g, w, cur = ng, nw, err
+            lam = max(1e-12, lam * 0.3)
+        else:
+            lam *= 10.0
+    rmse = math.sqrt(cur / len(ts))
+    return g, w, rmse
+
+
+def fit_k1_velocity_damping(ws, tr, L, C_re, C_im, t_max, n_boot=500, seed=73934):
+    """Parity-averaged k1=2*pi/L velocity & damping fit with deterministic ratio-bootstrap SEs.
+
+    Uses C_par(j,t) = 0.5 * [C(j,t) + C(-j,t)], so
+      Re[sum_j C_par(j,t) exp(-i k1 j)] == Re[sum_j C_par(j,t) exp(+i k1 j)]
+                                        == sum_j Re C(j,t) cos(k1 j),
+    independent of the sign chosen in the Fourier transform. Also returns raw +ik / -ik fits.
+    """
+    k1 = 2.0 * math.pi / L
+    ts = list(range(t_max + 1))
+    cos_kj = [math.cos(k1 * j) for j in range(L)]
+    sin_kj = [math.sin(k1 * j) for j in range(L)]
+
+    # Verify Fourier sign invariance of parity-averaged correlator
+    s_par = []
+    s_plus = []
+    s_minus = []
+    for ti in ts:
+        re_row = C_re[ti]
+        im_row = C_im[ti]
+        sp_m = 0.0
+        sp_p = 0.0
+        sr = 0.0
+        si = 0.0
+        for j in range(L):
+            jm = (L - j) % L
+            cpar_re = 0.5 * (re_row[j] + re_row[jm])
+            cpar_im = 0.5 * (im_row[j] + im_row[jm])
+            sp_m += cpar_re * cos_kj[j] + cpar_im * sin_kj[j]
+            sp_p += cpar_re * cos_kj[j] - cpar_im * sin_kj[j]
+            sr += re_row[j] * cos_kj[j]
+            si += im_row[j] * sin_kj[j]
+        assert abs(sp_m - sp_p) < 1e-13 and abs(sp_m - sr) < 1e-13
+        s_par.append(sr)
+        s_plus.append(sr - si)   # Re[sum_j C(j,t) exp(+i k1 j)]
+        s_minus.append(sr + si)  # Re[sum_j C(j,t) exp(-i k1 j)]
+
+    y_par = [v / s_par[0] for v in s_par]
+    y_plus = [v / s_plus[0] for v in s_plus]
+    y_minus = [v / s_minus[0] for v in s_minus]
+
+    g_par, w_par, rmse_par = fit_damped_cos_lm(y_par, ts)
+    g_plus, w_plus, _ = fit_damped_cos_lm(y_plus, ts)
+    g_minus, w_minus, _ = fit_damped_cos_lm(y_minus, ts)
+
+    n = len(tr)
+    tr_sk = [[sum(t["values"][ti][2 * j] * cos_kj[j] for j in range(L)) for ti in ts] for t in tr]
+    rng = random.Random(seed)
+    rr = rng.randrange
+    v_boots = []
+    g_boots = []
+    nt = len(ts)
+    for _ in range(n_boot):
+        num = [0.0] * nt
+        for _ in range(n):
+            idx = rr(n)
+            ww = ws[idx]
+            rs = tr_sk[idx]
+            for ti in range(nt):
+                num[ti] += ww * rs[ti]
+        inv0 = 1.0 / num[0]
+        yb = [v * inv0 for v in num]
+        gb, wb, _ = fit_damped_cos_lm(yb, ts, g_par, w_par)
+        v_boots.append(wb / k1)
+        g_boots.append(gb)
+
+    vm = sum(v_boots) / n_boot
+    v_se = math.sqrt(sum((x - vm) ** 2 for x in v_boots) / (n_boot - 1))
+    gm = sum(g_boots) / n_boot
+    g_se = math.sqrt(sum((x - gm) ** 2 for x in g_boots) / (n_boot - 1))
+    return {
+        "v_par": w_par / k1, "v_par_se": v_se,
+        "g_par": g_par, "g_par_se": g_se,
+        "rmse_par": rmse_par,
+        "v_plus": w_plus / k1, "g_plus": g_plus,
+        "v_minus": w_minus / k1, "g_minus": g_minus,
+    }
+
+
 def verify_archive(raw_shards, summary, check_summary=True, check_nogo=True):
     expected_shards = {
         "results_0.json.gz": (16, 2),
@@ -604,12 +747,16 @@ def verify_archive(raw_shards, summary, check_summary=True, check_nogo=True):
         w0, kms_ratio, kms_exp, kms_rel = hann_kms_ratio(Sk_pi, beta)
         assert kms_rel < 0.20, f"KMS detailed balance failed in {fname}: ratio={kms_ratio:.3f} vs exp={kms_exp:.3f}"
 
+        fit6 = fit_k1_velocity_damping(ws, tr, L, C_re, C_im, t_max=6, n_boot=500, seed=73934 + i)
+        fit24 = fit_k1_velocity_damping(ws, tr, L, C_re, C_im, t_max=24, n_boot=500, seed=83934 + i)
+
         computed_shards.append({
             "shard": i, "L": L, "beta": beta, "n_eff": n_eff, "max_norm_err": max_ne,
             "Wzz": Wzz, "Wzz_se": Wzz_se, "Wzz_unw": Wzz_unw, "unw_bias_pct": unw_bias_pct,
             "e": e_val, "e_se": e_se, "Spi0": Spi0, "Spi0_se": Spi0_se,
             "min_im_re_bar_1_5": min_im_re_bar_1_5, "max_late": max_late,
             "kms_w0": w0, "kms_ratio": kms_ratio, "kms_exp": kms_exp, "kms_rel": kms_rel,
+            "fit6": fit6, "fit24": fit24,
         })
         raw_data[(L, beta)] = (ws, tr)
 
@@ -628,14 +775,26 @@ def verify_archive(raw_shards, summary, check_summary=True, check_nogo=True):
             assert abs(sref["max_late_revival_over_W"] - max_late) < 1e-4
             assert abs(sref["kms_omega_peak"] - w0) < 1e-4
             assert abs(sref["kms_ratio_S_neg_over_pos"] - kms_ratio) < 1e-4
+            assert abs(sref["v_eff_k1_par_t0_6"] - fit6["v_par"]) < 1e-4
+            assert abs(sref["v_eff_k1_par_t0_6_se"] - fit6["v_par_se"]) < 1e-4
+            assert abs(sref["gamma_k1_par_t0_6"] - fit6["g_par"]) < 1e-4
+            assert abs(sref["gamma_k1_par_t0_6_se"] - fit6["g_par_se"]) < 1e-4
+            assert abs(sref["v_eff_k1_par_t0_24"] - fit24["v_par"]) < 1e-4
+            assert abs(sref["v_eff_k1_par_t0_24_se"] - fit24["v_par_se"]) < 1e-4
+            assert abs(sref["gamma_k1_par_t0_24"] - fit24["g_par"]) < 1e-4
+            assert abs(sref["gamma_k1_par_t0_24_se"] - fit24["g_par_se"]) < 1e-4
+            assert abs(sref["v_eff_k1_plus_t0_6"] - fit6["v_plus"]) < 1e-4
+            assert abs(sref["v_eff_k1_minus_t0_6"] - fit6["v_minus"]) < 1e-4
 
-    # L=16 vs L=18 parity-averaged divergence z-scores at key times (0, 5, 6, 8, 10)
+    # L=16 vs L=18 parity-averaged divergence z-scores at key times (0, 5, 6, 8, 9, 10)
     div_summary = {}
+    r0_summary = {}
     for beta in (2, 4, 6, 8):
         w16, tr16 = raw_data[(16, beta)]
         w18, tr18 = raw_data[(18, beta)]
         z_by_t = {}
-        for ti in (0, 5, 6, 8, 10):
+        r0_by_t = {}
+        for ti in (0, 5, 6, 8, 9, 10):
             max_dr = 0.0
             max_zr = 0.0
             for r in range(6):
@@ -652,6 +811,8 @@ def verify_archive(raw_shards, summary, check_summary=True, check_nogo=True):
                 dr = abs(m16 - m18)
                 denom = math.sqrt(s16 * s16 + s18 * s18)
                 zr = 0.0 if (dr == 0.0 and denom == 0.0) else (dr / denom if denom > 0.0 else math.inf)
+                if r == 0:
+                    r0_by_t[ti] = (dr, zr)
                 max_dr = max(max_dr, dr)
                 max_zr = max(max_zr, zr)
             z_by_t[ti] = (max_dr, max_zr)
@@ -659,7 +820,12 @@ def verify_archive(raw_shards, summary, check_summary=True, check_nogo=True):
                 srow = summary["L16_vs_L18_divergence_r0_5"][str(beta)][ti]
                 assert abs(srow["max_abs_dRe"] - max_dr) < 1e-6
                 assert abs(srow["max_z_Re"] - max_zr) < 1e-2
+                if ti in (8, 9):
+                    r0ref = summary["L16_vs_L18_r0_check"][str(beta)][f"t{ti}"]
+                    assert abs(r0ref["abs_dRe"] - r0_by_t[ti][0]) < 1e-6
+                    assert abs(r0ref["z_Re"] - r0_by_t[ti][1]) < 1e-2
         div_summary[beta] = z_by_t
+        r0_summary[beta] = r0_by_t
 
     if check_nogo:
         for cs in computed_shards:
@@ -668,9 +834,11 @@ def verify_archive(raw_shards, summary, check_summary=True, check_nogo=True):
         assert computed_shards[3]["max_late"] > 1.0 and computed_shards[7]["max_late"] > 1.0
         for beta in (2, 4, 6, 8):
             assert div_summary[beta][8][1] > 7.0, f"Expected wraparound z>7 at t=8, beta={beta}"
+            assert r0_summary[beta][8][1] < 2.0, f"Expected r=0 agreement at t=8, beta={beta}"
+            assert r0_summary[beta][9][1] > 4.0, f"Expected r=0 wrong-way-round jump at t=9, beta={beta}"
         assert div_summary[8][6][1] > 10.0, f"Expected wraparound z>10 at t=6, beta=8"
 
-    return computed_shards, div_summary
+    return computed_shards, div_summary, r0_summary
 
 
 def expect_fail(name, fn):
@@ -748,20 +916,23 @@ def main():
     verify_small_chain_ed_and_chebyshev(J_ed=1.0)
     with open(os.path.join(BASE, "summary.json"), "r", encoding="utf-8") as f:
         summary = json.load(f)
-    computed, div_summary = verify_archive(raw_shards, summary, check_summary=True, check_nogo=True)
-    print("[PASS] 4. Full 8-shard archive audit (1,024 traces, 50,176 trace-time rows, KMS, bootstrap, wraparound)")
+    computed, div_summary, r0_summary = verify_archive(raw_shards, summary, check_summary=True, check_nogo=True)
+    print("[PASS] 4. Full 8-shard archive audit (1,024 traces, 50,176 trace-time rows, KMS, v_par/gamma fits, bootstrap, wraparound)")
     for cs in computed:
+        f6 = cs["fit6"]
         print(
             f"  shard {cs['shard']}: L={cs['L']} beta={cs['beta']} n_eff={cs['n_eff']:.1f} "
             f"Wzz={cs['Wzz']:.5f}+/-{cs['Wzz_se']:.5f} unw_bias={cs['unw_bias_pct']:+.2f}% "
             f"e={cs['e']:.5f}+/-{cs['e_se']:.5f} KMS={cs['kms_ratio']:.3f}/{cs['kms_exp']:.3f} "
+            f"v_par={f6['v_par']:.3f}+/-{f6['v_par_se']:.3f} g_par={f6['g_par']:.4f}+/-{f6['g_par_se']:.4f} "
             f"min|Im/Re|bar={cs['min_im_re_bar_1_5']:.3f} late_rev={cs['max_late']:.2f}"
         )
-    print("  L=16 vs L=18 max |z_Re| over r=0..5:")
+    print("  L=16 vs L=18 max |z_Re| over r=0..5 (and r=0 check at t=8,9):")
     for beta in (2, 4, 6, 8):
         zs = div_summary[beta]
-        line = " ".join(f"t={t}:{zs[t][1]:.2f}" for t in (0, 5, 6, 8, 10))
-        print(f"    beta={beta}: {line}")
+        r0 = r0_summary[beta]
+        line = " ".join(f"t={t}:{zs[t][1]:.2f}" for t in (0, 5, 6, 8, 9, 10))
+        print(f"    beta={beta}: {line} | r=0 t=8:{r0[8][1]:.2f} t=9:{r0[9][1]:.2f}")
     run_tamper_tests(raw_shards, summary)
     print("ALL CHECKS PASSED: PC-013934")
 
